@@ -1,7 +1,10 @@
 "use client";
+import { useEffect } from "react";
+import { playFanfare } from "@/lib/sound";
 
 /** Result card with a celebratory pop + falling confetti. Plays on every mount (i.e. every login/visit). */
 export function RevealCard({ cuisine, city, motif }: { cuisine: string; city: string; motif: string[] }) {
+  useEffect(() => { playFanfare(); }, []);
   return (
     <div className="relative w-full max-w-md overflow-hidden rounded-3xl py-10">
       {Array.from({ length: 26 }, (_, i) => (

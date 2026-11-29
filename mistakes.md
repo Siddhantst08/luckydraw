@@ -178,5 +178,16 @@ The palette has 4 colours; with 5, 9, … options the last segment reused the fi
 top. `Wheel.tsx` now swaps the last segment's colour in that case. **Rule:** cyclic palettes on a circle need a
 wrap-around check, not only `i % n`.
 
+### 24. Sound effects: audio rules and a doubled fanfare
+- Browsers block audio until a user gesture. `unlockAudio()` must run **synchronously inside the SPIN click**
+  (before any `await`), otherwise the context stays suspended and everything is silently skipped.
+- `play*` functions must be silent no-ops when muted or when the context isn't `running`; never schedule notes on a
+  suspended context (they would all fire at once on the next click).
+- Effects that trigger sound (`useEffect(() => playFanfare(), [])`) run twice in React dev StrictMode, which stacked
+  two fanfares. Guard one-shot sounds with a short cooldown.
+- The reveal replay on re-login is usually silent: that is a fresh page without a click. The animation still plays.
+- **Guard:** `npm run test:sound` instruments Web Audio in Chromium (counts clicks, checks they slow down, whoosh once,
+  fanfare once, mute = zero sounds, mute persists).
+
 ## Known minor issues (not fixed)
-- None at the moment.
+- Re-login reveal replay has no sound unless the browser already allows audio for the page (see #24).

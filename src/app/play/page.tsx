@@ -4,6 +4,7 @@ import { humorFor } from "@/lib/humor";
 import { flagEmoji, themeFor } from "@/lib/themes";
 import { SpinPanel } from "@/components/SpinPanel";
 import { logout } from "@/app/actions/auth";
+import { SoundToggle } from "@/components/SoundToggle";
 import type { Draw, DrawOption, DrawResult, Friend } from "@/lib/types";
 
 export const metadata = { title: "Your lucky draw" };
@@ -40,7 +41,7 @@ export default async function PlayPage() {
             <h1 className="text-4xl font-extrabold sm:text-5xl">{t.greeting}, {me.name}! {t.flag}</h1>
             <p className="mt-2 opacity-90">Representing {t.country}</p>
           </div>
-          <form action={logout}><button className="rounded-full bg-white/20 px-4 py-1.5 text-sm backdrop-blur hover:bg-white/30">Log out</button></form>
+          <div className="flex items-center gap-2"><SoundToggle /><form action={logout}><button className="rounded-full bg-white/20 px-4 py-1.5 text-sm backdrop-blur hover:bg-white/30">Log out</button></form></div>
         </div>
         <div className="h-2" style={{ background: `linear-gradient(90deg, ${t.primary}, ${t.secondary}, ${t.accent})` }} />
       </header>

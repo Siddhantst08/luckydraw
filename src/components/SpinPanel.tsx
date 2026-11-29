@@ -3,6 +3,7 @@ import { useState, useTransition, type ReactNode } from "react";
 import { Wheel } from "./Wheel";
 import { RevealCard } from "./RevealCard";
 import { spin } from "@/app/actions/play";
+import { playWhoosh, unlockAudio } from "@/lib/sound";
 
 type Opt = { id: string; label: string };
 type Res = { cuisine: string; city: string };
@@ -37,20 +38,24 @@ export function SpinPanel({ drawId, cuisines, cities, existing, colors, motif, c
   const wheelCu = distinct(cuisines), wheelCi = distinct(cities);
   const idFor = (list: Opt[], label?: string) => list.find((o) => key(o.label) === key(label ?? ""))?.id ?? null;
 
-  const go = () => start(async () => {
+  const go = () => {
+    unlockAudio(); // must happen synchronously in the click so the browser allows sound
+    playWhoosh();
+    start(async () => {
     setError(undefined);
     const r = await spin(drawId);
     if (r.error || !r.result) return setError(r.error ?? "Something went wrong");
     setResult({ cuisine: r.result.cuisine, city: r.result.city });
     setTarget({ cuisine: r.result.cuisine, city: r.result.city });
-  });
+    });
+  };
 
   return (
     <div className="flex flex-col items-center gap-6">
       <div className="flex flex-wrap justify-center gap-8">
         <Wheel title="Cuisine" options={wheelCu} targetId={idFor(wheelCu, target?.cuisine)} colors={colors} />
         <Wheel title="City" options={wheelCi} targetId={idFor(wheelCi, target?.city)} colors={colors}
-          durationMs={6000} onDone={() => setReveal(true)} />
+          durationMs={6000} tickPitch={0.8} onDone={() => setReveal(true)} />
       </div>
       {!result && (
         <button onClick={go} disabled={pending}

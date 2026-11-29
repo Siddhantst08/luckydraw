@@ -1,14 +1,15 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
+import { playTick } from "@/lib/sound";
 
 type Opt = { id: string; label: string };
 
 /** SVG wheel. When `targetId` is set it spins and lands that option under the top pointer. */
 export function Wheel({
-  title, options, targetId, colors, durationMs = 4500, onDone,
+  title, options, targetId, colors, durationMs = 4500, tickPitch = 1, onDone,
 }: {
   title: string; options: Opt[]; targetId: string | null;
-  colors: string[]; durationMs?: number; onDone?: () => void;
+  colors: string[]; durationMs?: number; tickPitch?: number; onDone?: () => void;
 }) {
   const n = Math.max(options.length, 1);
   const seg = 360 / n;
@@ -17,6 +18,31 @@ export function Wheel({
   useEffect(() => { done.current = onDone; });
   const lastTarget = useRef<string | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const svgRef = useRef<SVGSVGElement>(null);
+  const raf = useRef<number | null>(null);
+
+  /** Click once per segment boundary passing the pointer, by reading the live CSS rotation each frame. */
+  function startTicks() {
+    const el = svgRef.current;
+    if (!el) return;
+    const angle = () => {
+      const m = new DOMMatrix(getComputedStyle(el).transform);
+      return ((Math.atan2(m.b, m.a) * 180) / Math.PI + 360) % 360;
+    };
+    let prev = angle(), cum = prev, lastIdx = Math.floor(cum / seg), lastTick = 0;
+    const end = performance.now() + durationMs + 200;
+    const frame = (now: number) => {
+      const a = angle();
+      const d = ((a - prev + 540) % 360) - 180; // signed shortest step; the wheel only turns clockwise
+      prev = a;
+      if (d > 0) cum += d;
+      const idx = Math.floor(cum / seg);
+      if (idx > lastIdx && now - lastTick > 35) { playTick(1 - Math.min(d / 40, 1), tickPitch); lastTick = now; }
+      lastIdx = Math.max(lastIdx, idx);
+      if (now < end) raf.current = requestAnimationFrame(frame);
+    };
+    raf.current = requestAnimationFrame(frame);
+  }
 
   useEffect(() => {
     if (!targetId || targetId === lastTarget.current) return;
@@ -26,8 +52,12 @@ export function Wheel({
     setRot((r) => r + 360 * 6 + ((landing - (r % 360)) + 360) % 360);
     // Not cleared on re-render (the parent may re-render with new `options` mid-spin); only on unmount.
     timer.current = setTimeout(() => done.current?.(), durationMs + 100);
-  }, [targetId, options, seg, durationMs]);
-  useEffect(() => () => { if (timer.current) clearTimeout(timer.current); }, []);
+    requestAnimationFrame(() => requestAnimationFrame(startTicks)); // after the transition has started
+  }, [targetId, options, seg, durationMs]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => () => {
+    if (timer.current) clearTimeout(timer.current);
+    if (raf.current) cancelAnimationFrame(raf.current);
+  }, []);
 
   // Cycle the palette, but never let the last segment match the first (they touch at the top).
   const colorFor = (i: number) =>
@@ -44,7 +74,7 @@ export function Wheel({
       <h3 className="text-sm font-semibold uppercase tracking-widest opacity-70">{title}</h3>
       <div className="relative w-[280px] h-[280px] sm:w-[320px] sm:h-[320px]">
         <div className="absolute left-1/2 -top-1 z-10 -translate-x-1/2 text-3xl drop-shadow">▼</div>
-        <svg viewBox="0 0 300 300" className="w-full h-full drop-shadow-xl"
+        <svg ref={svgRef} viewBox="0 0 300 300" className="w-full h-full drop-shadow-xl"
           style={{ transform: `rotate(${rot}deg)`, transition: `transform ${durationMs}ms cubic-bezier(.12,.7,.1,1)` }}>
           {options.map((o, i) => {
             const [x1, y1] = pt(i * seg), [x2, y2] = pt((i + 1) * seg);
