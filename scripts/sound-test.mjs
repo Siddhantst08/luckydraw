@@ -24,15 +24,15 @@ const { data: g } = await db.from("groups").insert({ name: "Sound Test", moderat
 const browser = await chromium.launch(); // note: no --autoplay-policy flag
 try {
   await db.from("friends").insert([
-    { group_id: g.id, name: "Ahmed", nationality: "EG", own_cuisine: "Egyptian", login_code: codes[0] },
-    { group_id: g.id, name: "Vishal", nationality: "PK", own_cuisine: "Pakistani", login_code: codes[1] },
-    { group_id: g.id, name: "Zicheng", nationality: "CN", own_cuisine: "Chinese", login_code: codes[2] },
+    { group_id: g.id, name: "Ahmed", nationality: "EG", login_code: codes[0] },
+    { group_id: g.id, name: "Vishal", nationality: "PK", login_code: codes[1] },
+    { group_id: g.id, name: "Zicheng", nationality: "CN", login_code: codes[2] },
   ]);
-  const { data: d } = await db.from("draws").insert({ group_id: g.id, name: "Sound Draw", exclude_own: true }).select().single();
-  await db.from("draw_options").insert([
-    ...["Indian", "Egyptian", "Chinese", "Pakistani", "Greek"].map((label, sort) => ({ draw_id: d.id, kind: "cuisine", label, sort })),
-    ...["Cologne", "Brussels", "Amsterdam", "Paris", "Rome"].map((label, sort) => ({ draw_id: d.id, kind: "city", label, sort })),
-  ]);
+  const { data: d } = await db.from("draws").insert({ group_id: g.id, name: "Sound Draw" }).select().single();
+  for (const [sort, [name, labels]] of [["Cuisine", ["Indian", "Egyptian", "Chinese", "Pakistani", "Greek"]], ["City", ["Cologne", "Brussels", "Amsterdam", "Paris", "Rome"]], ["Movie", ["Action", "Comedy", "Drama", "Horror", "Sci-fi"]]].entries()) {
+    const { data: f } = await db.from("draw_fields").insert({ draw_id: d.id, name, sort }).select().single();
+    await db.from("draw_options").insert(labels.map((label, i) => ({ draw_id: d.id, field_id: f.id, label, sort: i })));
+  }
   const open = async (code) => {
     const ctx = await browser.newContext({ viewport: { width: 900, height: 1400 } });
     await ctx.addInitScript(INSTRUMENT);
@@ -74,7 +74,8 @@ try {
   const sb = await snd(b);
   ok(sb.osc.length === 0 && sb.noise === 0, "muted: not a single sound is created during the whole spin + reveal");
   await b.reload();
-  ok(await b.getByRole("button", { name: "Unmute sound" }).isVisible(), "mute persists after reload");
+  await b.getByRole("button", { name: "Unmute sound" }).waitFor({ timeout: 8000 }); // server renders 🔊, then hydration reads localStorage
+  ok(true, "mute persists after reload");
   await b.getByRole("button", { name: "Unmute sound" }).click();
   ok(await b.getByRole("button", { name: "Mute sound" }).isVisible(), "can unmute again");
 

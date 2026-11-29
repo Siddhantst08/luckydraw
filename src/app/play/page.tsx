@@ -5,7 +5,8 @@ import { flagEmoji, themeFor } from "@/lib/themes";
 import { SpinPanel } from "@/components/SpinPanel";
 import { logout } from "@/app/actions/auth";
 import { SoundToggle } from "@/components/SoundToggle";
-import type { Draw, DrawOption, DrawResult, Friend } from "@/lib/types";
+import { loadDraws } from "@/lib/draws";
+import type { Friend } from "@/lib/types";
 
 export const metadata = { title: "Your lucky draw" };
 
@@ -13,18 +14,12 @@ export default async function PlayPage() {
   const me = await requireFriend();
   const t = themeFor(me.nationality);
 
-  const [{ data: dr }, { data: fr }, humor] = await Promise.all([
-    db.from("draws").select("*").eq("group_id", me.group_id).order("created_at", { ascending: false }),
+  const [{ draws, fields, options, results, picks }, { data: fr }, humor] = await Promise.all([
+    loadDraws(me.group_id),
     db.from("friends").select("*").eq("group_id", me.group_id),
     humorFor(me.nationality),
   ]);
-  const draws = (dr as Draw[]) ?? [], friends = (fr as Friend[]) ?? [];
-  const ids = draws.map((d) => d.id);
-  const [{ data: op }, { data: rs }] = ids.length ? await Promise.all([
-    db.from("draw_options").select("*").in("draw_id", ids).order("sort"),
-    db.from("draw_results").select("*").in("draw_id", ids),
-  ]) : [{ data: [] }, { data: [] }];
-  const options = (op as DrawOption[]) ?? [], results = (rs as DrawResult[]) ?? [];
+  const friends = (fr as Friend[]) ?? [];
   const colors = [t.primary, t.secondary, t.accent, darken(t.primary)].map(readable);
 
   return (
@@ -49,27 +44,29 @@ export default async function PlayPage() {
       <div className="mx-auto max-w-4xl space-y-14 px-6 py-12">
         {draws.length === 0 && <p className="text-center opacity-60">No draws yet — check back soon.</p>}
         {draws.map((d, idx) => {
-          const mine = results.find((r) => r.draw_id === d.id && r.friend_id === me.id);
+          const dFields = fields.filter((f) => f.draw_id === d.id);
           const all = results.filter((r) => r.draw_id === d.id);
+          const mine = all.find((r) => r.friend_id === me.id);
+          const myPicks = mine ? picks.filter((p) => p.result_id === mine.id) : [];
           const spunIds = new Set(all.filter((r) => r.spun_at).map((r) => r.friend_id));
           const remaining = friends.filter((f) => !spunIds.has(f.id));
           const everyoneSpun = remaining.length === 0;
-          const opts = options.filter((o) => o.draw_id === d.id);
+          const valuesOf = (resultId: string) => dFields.map((f) => picks.find((p) => p.result_id === resultId && p.field_id === f.id)?.label ?? "?").join(" × ");
           return (
             <section key={d.id} className="space-y-6">
               <h2 className="text-center text-2xl font-bold">
                 {d.name} {idx === 0 ? <span className="ml-2 rounded-full px-3 py-0.5 text-xs text-white" style={{ background: "var(--primary)" }}>latest</span> : <span className="text-sm font-normal opacity-50">past</span>}
               </h2>
               <SpinPanel drawId={d.id} motif={t.motif} colors={colors}
-                cuisines={opts.filter((o) => o.kind === "cuisine")} cities={opts.filter((o) => o.kind === "city")}
-                existing={mine?.spun_at ? { cuisine: mine.cuisine, city: mine.city } : null}>
+                wheels={dFields.map((f) => ({ id: f.id, name: f.name, options: options.filter((o) => o.field_id === f.id).map((o) => ({ id: o.id, label: o.label })) }))}
+                existing={mine?.spun_at ? dFields.map((f) => ({ field: f.name, label: myPicks.find((p) => p.field_id === f.id)?.label ?? "?" })) : null}>
                 {everyoneSpun ? (
                   <div className="mx-auto max-w-md rounded-2xl bg-white p-4 shadow">
                     <h3 className="mb-2 text-center text-sm font-bold uppercase tracking-wide opacity-60">Everyone’s results</h3>
                     <ul className="divide-y text-sm">
                       {friends.map((f) => {
                         const r = all.find((x) => x.friend_id === f.id)!;
-                        return <li key={f.id} className="flex gap-2 py-2"><span>{flagEmoji(f.nationality)}</span><b className="w-28">{f.name}</b><span>{r.cuisine} × {r.city}</span></li>;
+                        return <li key={f.id} className="flex gap-2 py-2"><span>{flagEmoji(f.nationality)}</span><b className="w-28 shrink-0">{f.name}</b><span>{valuesOf(r.id)}</span></li>;
                       })}
                     </ul>
                   </div>

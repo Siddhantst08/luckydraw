@@ -2,9 +2,12 @@
 import { useEffect } from "react";
 import { playFanfare } from "@/lib/sound";
 
+export type ResultPick = { field: string; label: string };
+
 /** Result card with a celebratory pop + falling confetti. Plays on every mount (i.e. every login/visit). */
-export function RevealCard({ cuisine, city, motif }: { cuisine: string; city: string; motif: string[] }) {
+export function RevealCard({ picks, motif }: { picks: ResultPick[]; motif: string[] }) {
   useEffect(() => { playFanfare(); }, []);
+  const big = picks.length <= 3;
   return (
     <div className="relative w-full max-w-md overflow-hidden rounded-3xl py-10">
       {Array.from({ length: 26 }, (_, i) => (
@@ -16,9 +19,14 @@ export function RevealCard({ cuisine, city, motif }: { cuisine: string; city: st
       <div className="reveal-pop relative mx-auto rounded-2xl bg-white/90 px-8 py-6 text-center shadow-xl backdrop-blur"
         style={{ border: "3px solid var(--primary)" }}>
         <p className="text-xs uppercase tracking-widest opacity-60">Your lucky draw</p>
-        <p className="mt-1 text-3xl font-extrabold" style={{ color: "var(--primary)" }}>{cuisine}</p>
-        <p className="text-sm opacity-40">in</p>
-        <p className="text-3xl font-extrabold" style={{ color: "var(--primary)" }}>{city}</p>
+        <ul className="mt-2 space-y-2">
+          {picks.map((p) => (
+            <li key={p.field}>
+              <span className="block text-xs uppercase tracking-wider opacity-50">{p.field}</span>
+              <span className={`font-extrabold ${big ? "text-3xl" : "text-xl"}`} style={{ color: "var(--primary)" }}>{p.label}</span>
+            </li>
+          ))}
+        </ul>
       </div>
     </div>
   );

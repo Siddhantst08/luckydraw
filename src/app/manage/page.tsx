@@ -1,30 +1,26 @@
 import Link from "next/link";
 import { db } from "@/lib/supabase";
+import { loadDraws } from "@/lib/draws";
 import { requireMod } from "@/lib/session";
 import { flagEmoji, themeFor } from "@/lib/themes";
 import { CopyAll, CopyText, InviteButton } from "@/components/Share";
 import { AddFriend, DrawEditor, FriendActions } from "@/components/ManageClient";
+import { blankField } from "@/lib/fields";
 import { moderatorLogout } from "@/app/actions/auth";
-import type { Draw, DrawOption, DrawResult, Friend } from "@/lib/types";
+import type { Friend } from "@/lib/types";
 
 export const metadata = { title: "Dashboard · Lucky Draw" };
 
 export default async function ManagePage() {
   const g = await requireMod();
 
-  const [{ data: fr }, { data: dr }] = await Promise.all([
+  const [{ data: fr }, { draws, fields, options, own, results, picks }] = await Promise.all([
     db.from("friends").select("*").eq("group_id", g.id).order("created_at"),
-    db.from("draws").select("*").eq("group_id", g.id).order("created_at", { ascending: false }),
+    loadDraws(g.id),
   ]);
-  const friends = (fr as Friend[]) ?? [], draws = (dr as Draw[]) ?? [];
-  const ids = draws.map((d) => d.id);
-  const [{ data: op }, { data: rs }] = ids.length ? await Promise.all([
-    db.from("draw_options").select("*").in("draw_id", ids).order("sort"),
-    db.from("draw_results").select("*").in("draw_id", ids),
-  ]) : [{ data: [] }, { data: [] }];
-  const options = (op as DrawOption[]) ?? [], results = (rs as DrawResult[]) ?? [];
+  const friends = (fr as Friend[]) ?? [];
   const started = draws.some((d) => d.assigned_at);
-  const fin = friends.map((f) => ({ id: f.id, own: f.own_cuisine }));
+  const editorFriends = friends.map((f) => ({ key: f.id, name: f.name, nationality: f.nationality }));
 
   return (
     <main className="min-h-screen bg-neutral-50 text-neutral-900">
@@ -53,7 +49,7 @@ export default async function ManagePage() {
             {friends.map((f) => (
               <li key={f.id} className="flex flex-wrap items-center gap-3 p-4">
                 <span className="text-2xl">{flagEmoji(f.nationality)}</span>
-                <div><b>{f.name}</b><div className="text-xs text-neutral-500">{themeFor(f.nationality).country}{f.own_cuisine ? ` · ${f.own_cuisine}` : ""}</div></div>
+                <div><b>{f.name}</b><div className="text-xs text-neutral-500">{themeFor(f.nationality).country}</div></div>
                 <code className="ml-auto rounded bg-neutral-100 px-2 py-1 font-mono text-sm">{f.login_code}</code>
                 <InviteButton group={g.name} name={f.name} code={f.login_code} />
                 <FriendActions friend={f} />
@@ -66,35 +62,38 @@ export default async function ManagePage() {
         <section className="space-y-6">
           <h2 className="text-xl font-bold">Draws</h2>
           {draws.map((d) => {
-            const o = options.filter((x) => x.draw_id === d.id);
+            const dFields = fields.filter((f) => f.draw_id === d.id);
             const r = results.filter((x) => x.draw_id === d.id);
             const spun = r.filter((x) => x.spun_at);
             const waiting = friends.filter((f) => !r.some((x) => x.friend_id === f.id));
-            const freeCu = o.filter((x) => x.kind === "cuisine").length - r.length;
-            const freeCi = o.filter((x) => x.kind === "city").length - r.length;
-            const short = d.assigned_at && waiting.length > 0 && (freeCu < waiting.length || freeCi < waiting.length);
+            const dPicks = picks.filter((p) => p.draw_id === d.id);
+            const shortOn = d.assigned_at && waiting.length > 0
+              ? dFields.filter((f) => options.filter((o) => o.field_id === f.id).length - dPicks.filter((p) => p.field_id === f.id).length < waiting.length) : [];
+            const valuesOf = (resultId: string) => dFields.map((f) => `${f.name}: ${picks.find((p) => p.result_id === resultId && p.field_id === f.id)?.label ?? "?"}`).join(" · ");
             return (
               <article key={d.id} className="space-y-4 rounded-2xl border bg-white p-5">
-                <h3 className="text-lg font-bold">{d.name} <span className="text-sm font-normal text-neutral-500">· {spun.length}/{friends.length} spun</span></h3>
-                {short && (
+                <h3 className="text-lg font-bold">{d.name} <span className="text-sm font-normal text-neutral-500">· {spun.length}/{friends.length} spun · {dFields.length} wheel{dFields.length === 1 ? "" : "s"}</span></h3>
+                {shortOn.length > 0 && (
                   <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">
                     ⚠️ {waiting.length} friend{waiting.length > 1 ? "s" : ""} added after the draw started ({waiting.map((f) => f.name).join(", ")}) —
-                    only {Math.max(freeCu, 0)} unused cuisine{freeCu === 1 ? "" : "s"} and {Math.max(freeCi, 0)} unused cit{freeCi === 1 ? "y" : "ies"} are left. Add more options below.
+                    not enough unused options are left on: {shortOn.map((f) => f.name).join(", ")}. Add more options below.
                   </p>
                 )}
-                <DrawEditor drawId={d.id} friends={fin} locked={!!d.assigned_at}
-                  initial={{ name: d.name, excludeOwn: d.exclude_own,
-                    cuisines: o.filter((x) => x.kind === "cuisine").map((x) => x.label),
-                    cities: o.filter((x) => x.kind === "city").map((x) => x.label) }} />
+                <DrawEditor drawId={d.id} friends={editorFriends} locked={!!d.assigned_at} fields={dFields}
+                  initial={{ name: d.name, fields: dFields.map((f) => ({
+                    name: f.name, allowDuplicates: f.allow_duplicates, excludeOwn: f.exclude_own,
+                    options: options.filter((o) => o.field_id === f.id).map((o) => o.label),
+                    own: Object.fromEntries(own.filter((x) => x.field_id === f.id).map((x) => [x.friend_id, x.value])),
+                  })) }} />
                 <div>
                   <h4 className="mb-1 text-sm font-bold">Who has drawn what</h4>
                   <ul className="divide-y rounded-lg border text-sm">
                     {friends.map((f) => {
                       const x = spun.find((s) => s.friend_id === f.id);
                       return (
-                        <li key={f.id} className="flex gap-3 p-2.5">
+                        <li key={f.id} className="flex flex-wrap gap-3 p-2.5">
                           <span className="w-32 font-semibold">{f.name}</span>
-                          {x ? <span>{x.cuisine} × {x.city}</span> : <span className="text-neutral-400">hasn’t spun yet</span>}
+                          {x ? <span>{valuesOf(x.id)}</span> : <span className="text-neutral-400">hasn’t spun yet</span>}
                         </li>
                       );
                     })}
@@ -105,7 +104,7 @@ export default async function ManagePage() {
           })}
           <div className="space-y-3 rounded-2xl border border-dashed bg-white p-5">
             <h3 className="font-bold">➕ New draw for the same friends</h3>
-            <DrawEditor friends={fin} initial={{ name: "", excludeOwn: true, cuisines: ["", ""], cities: ["", ""] }} />
+            <DrawEditor friends={editorFriends} initial={{ name: "", fields: [blankField()] }} />
           </div>
         </section>
       </div>

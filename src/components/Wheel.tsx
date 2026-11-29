@@ -6,10 +6,10 @@ type Opt = { id: string; label: string };
 
 /** SVG wheel. When `targetId` is set it spins and lands that option under the top pointer. */
 export function Wheel({
-  title, options, targetId, colors, durationMs = 4500, tickPitch = 1, onDone,
+  title, options, targetId, colors, durationMs = 4500, tickPitch = 1, tickVolume = 1, size = 320, onDone,
 }: {
   title: string; options: Opt[]; targetId: string | null;
-  colors: string[]; durationMs?: number; tickPitch?: number; onDone?: () => void;
+  colors: string[]; durationMs?: number; tickPitch?: number; tickVolume?: number; size?: number; onDone?: () => void;
 }) {
   const n = Math.max(options.length, 1);
   const seg = 360 / n;
@@ -37,7 +37,7 @@ export function Wheel({
       prev = a;
       if (d > 0) cum += d;
       const idx = Math.floor(cum / seg);
-      if (idx > lastIdx && now - lastTick > 35) { playTick(1 - Math.min(d / 40, 1), tickPitch); lastTick = now; }
+      if (idx > lastIdx && now - lastTick > 35) { playTick(1 - Math.min(d / 40, 1), tickPitch, tickVolume); lastTick = now; }
       lastIdx = Math.max(lastIdx, idx);
       if (now < end) raf.current = requestAnimationFrame(frame);
     };
@@ -71,8 +71,8 @@ export function Wheel({
 
   return (
     <div className="flex flex-col items-center gap-2">
-      <h3 className="text-sm font-semibold uppercase tracking-widest opacity-70">{title}</h3>
-      <div className="relative w-[280px] h-[280px] sm:w-[320px] sm:h-[320px]">
+      <h3 className="max-w-full truncate text-sm font-semibold uppercase tracking-widest opacity-70">{title}</h3>
+      <div className="relative aspect-square" style={{ width: size, maxWidth: "100%" }}>
         <div className="absolute left-1/2 -top-1 z-10 -translate-x-1/2 text-3xl drop-shadow">▼</div>
         <svg ref={svgRef} viewBox="0 0 300 300" className="w-full h-full drop-shadow-xl"
           style={{ transform: `rotate(${rot}deg)`, transition: `transform ${durationMs}ms cubic-bezier(.12,.7,.1,1)` }}>

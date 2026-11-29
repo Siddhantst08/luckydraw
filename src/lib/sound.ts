@@ -42,9 +42,9 @@ function tone(c: AudioContext, freq: number, start: number, dur: number, peak: n
 }
 
 /** Wheel peg click. `speed` 0..1 (fast..slow wheel) raises the pitch a little; `pitch` separates the two wheels. */
-export function playTick(speed = 0.5, pitch = 1) {
+export function playTick(speed = 0.5, pitch = 1, volume = 1) {
   const c = live(); if (!c) return;
-  tone(c, (900 + speed * 500) * pitch, c.currentTime, 0.045, 0.16, "square");
+  tone(c, (900 + speed * 500) * pitch, c.currentTime, 0.045, 0.16 * volume, "square");
 }
 
 /** Rising air sweep when SPIN is pressed. */

@@ -3,57 +3,63 @@ import { revalidatePath } from "next/cache";
 import { db } from "@/lib/supabase";
 import { generateLoginCode } from "@/lib/codes";
 import { getModGroup } from "@/lib/session";
-import { cleanList, insertFriends, insertOptions, validateDraw } from "@/lib/draws";
-import type { Draw, DrawInput, Friend, FriendInput } from "@/lib/types";
+import { defaultOwn, insertFields, insertFriends, validateDraw } from "@/lib/draws";
+import type { Draw, DrawInput, Field, Friend, FriendInput } from "@/lib/types";
 
 type R = { error?: string };
 const refresh = () => revalidatePath("/manage");
 const NOT_IN = { error: "Please sign in to the dashboard again." };
 
-async function friendsOf(groupId: string) {
-  const { data } = await db.from("friends").select("*").eq("group_id", groupId);
-  return ((data as Friend[]) ?? []).map((f) => ({ id: f.id, own: f.own_cuisine }));
+async function friendIdsOf(groupId: string) {
+  const { data } = await db.from("friends").select("id").eq("group_id", groupId);
+  return ((data as { id: string }[]) ?? []).map((f) => f.id);
 }
+const identity = (ids: string[]) => Object.fromEntries(ids.map((i) => [i, i]));
 
 export async function addDraw(input: DrawInput): Promise<R> {
   const g = await getModGroup();
   if (!g) return NOT_IN;
-  const a = validateDraw(input, await friendsOf(g.id));
+  const ids = await friendIdsOf(g.id);
+  const a = validateDraw(input, ids);
   if (!a.ok) return { error: a.messages[0] };
-  const { data } = await db.from("draws")
-    .insert({ group_id: g.id, name: input.name.trim() || "New draw", exclude_own: input.excludeOwn }).select().single();
-  await insertOptions(data!.id, cleanList(input.cuisines), cleanList(input.cities));
+  const { data } = await db.from("draws").insert({ group_id: g.id, name: input.name.trim() || "New draw" }).select().single();
+  await insertFields(data!.id, input, identity(ids));
   refresh();
   return {};
 }
 
-/** Replacing options is only allowed before anyone has spun. */
+/** Replacing wheels/options is only allowed before anyone has spun. */
 export async function saveDraw(drawId: string, input: DrawInput): Promise<R> {
   const g = await getModGroup();
   if (!g) return NOT_IN;
   const { data } = await db.from("draws").select("*").eq("id", drawId).eq("group_id", g.id).maybeSingle();
   const d = data as Draw | null;
   if (!d) return { error: "Draw not found" };
-  if (d.assigned_at) return { error: "Someone has already spun, so existing options are locked. You can still add new ones." };
-  const a = validateDraw(input, await friendsOf(g.id));
+  if (d.assigned_at) return { error: "Someone has already spun, so the existing wheels are locked. You can still add new options." };
+  const ids = await friendIdsOf(g.id);
+  const a = validateDraw(input, ids);
   if (!a.ok) return { error: a.messages[0] };
-  await db.from("draws").update({ name: input.name.trim() || d.name, exclude_own: input.excludeOwn }).eq("id", drawId);
-  await db.from("draw_options").delete().eq("draw_id", drawId);
-  await insertOptions(drawId, cleanList(input.cuisines), cleanList(input.cities));
+  await db.from("draws").update({ name: input.name.trim() || d.name }).eq("id", drawId);
+  await db.from("draw_fields").delete().eq("draw_id", drawId); // cascades to options + own values
+  await insertFields(drawId, input, identity(ids));
   refresh();
   return {};
 }
 
-/** Adding a new option never changes what was already drawn, so it is allowed even after spins (e.g. for late friends). */
-export async function addOption(drawId: string, kind: "cuisine" | "city", label: string): Promise<R> {
+/** Adding an option never changes what was already drawn, so it is allowed even after spins (e.g. for late friends). */
+export async function addOption(fieldId: string, label: string): Promise<R> {
   const g = await getModGroup();
   if (!g) return NOT_IN;
   const l = label.trim();
   if (!l) return { error: "Type an option first." };
-  const { data } = await db.from("draws").select("id").eq("id", drawId).eq("group_id", g.id).maybeSingle();
-  if (!data) return { error: "Draw not found" };
-  const { count } = await db.from("draw_options").select("*", { count: "exact", head: true }).eq("draw_id", drawId).eq("kind", kind);
-  await db.from("draw_options").insert({ draw_id: drawId, kind, label: l, sort: count ?? 0 });
+  const { data: f } = await db.from("draw_fields").select("*, draws!inner(group_id)").eq("id", fieldId).maybeSingle();
+  if (!f || (f as unknown as { draws: { group_id: string } }).draws.group_id !== g.id) return { error: "Wheel not found" };
+  const field = f as unknown as Field;
+  const { data: existing } = await db.from("draw_options").select("label").eq("field_id", fieldId);
+  const list = (existing as { label: string }[]) ?? [];
+  if (!field.allow_duplicates && list.some((o) => o.label.trim().toLowerCase() === l.toLowerCase()))
+    return { error: `“${l}” is already on this wheel, and “${field.name}” doesn't allow duplicates.` };
+  await db.from("draw_options").insert({ draw_id: field.draw_id, field_id: fieldId, label: l, sort: list.length });
   refresh();
   return {};
 }
@@ -74,7 +80,13 @@ export async function addFriend(f: FriendInput): Promise<R> {
   const g = await getModGroup();
   if (!g) return NOT_IN;
   if (!f.name.trim() || !f.nationality) return { error: "Name and nationality are required." };
-  try { await insertFriends(g.id, [f]); } catch (e) { return { error: (e as Error).message }; }
+  let created: Friend;
+  try { [created] = await insertFriends(g.id, [f]); } catch (e) { return { error: (e as Error).message }; }
+  // keep "own cuisine"-style exclusion working for the newcomer on cuisine-like wheels
+  const { data: fields } = await db.from("draw_fields").select("id, name, draws!inner(group_id)").eq("exclude_own", true).eq("draws.group_id", g.id);
+  const own = ((fields as unknown as { id: string; name: string }[]) ?? [])
+    .map((x) => ({ field_id: x.id, friend_id: created.id, value: defaultOwn(x.name, f.nationality) })).filter((x) => x.value);
+  if (own.length) await db.from("field_own").insert(own);
   refresh();
   return {};
 }
@@ -83,13 +95,12 @@ export async function updateFriend(friendId: string, f: FriendInput): Promise<R>
   const g = await getModGroup();
   if (!g) return NOT_IN;
   if (!f.name.trim() || !f.nationality) return { error: "Name and nationality are required." };
-  await db.from("friends").update({ name: f.name.trim(), nationality: f.nationality.toUpperCase(), own_cuisine: f.cuisine.trim() || null })
-    .eq("id", friendId).eq("group_id", g.id);
+  await db.from("friends").update({ name: f.name.trim(), nationality: f.nationality.toUpperCase() }).eq("id", friendId).eq("group_id", g.id);
   refresh();
   return {};
 }
 
-/** Removing a friend frees the cuisine and city they drew. */
+/** Removing a friend frees the picks they drew. */
 export async function removeFriend(friendId: string): Promise<R> {
   const g = await getModGroup();
   if (!g) return NOT_IN;

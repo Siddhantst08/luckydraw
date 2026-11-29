@@ -189,5 +189,36 @@ wrap-around check, not only `i % n`.
 - **Guard:** `npm run test:sound` instruments Web Audio in Chromium (counts clicks, checks they slow down, whoosh once,
   fanfare once, mute = zero sounds, mute persists).
 
+## F. Round 4 (custom wheels: generalising the draw)
+
+### 25. A "client" file's exports can't be called from a server component
+`blankField()` lived in `FieldsEditor.tsx` (`"use client"`); the server-rendered dashboard called it and Next threw
+"Attempted to call blankField() from the server" (HTTP 500). **Rule:** helpers used by both sides go in a plain module
+(`src/lib/fields.ts`). Only React components belong in `"use client"` files. **Guard:** e2e fetches `/manage`.
+
+### 26. `cmd1 && sed ... && python3 - <<EOF` silently skips the python when sed fails
+macOS `sed -i` needs `-i ''`. The failed sed aborted the chain, so the later patch never ran, yet the next commands
+looked fine. **Rule:** run `tsc` after every multi-step edit, and don't chain edits with `&&` behind a command that can
+fail quietly. Use `sed -i ''` on macOS.
+
+### 27. Generalising a hard-coded model (cuisine/city -> any wheels) with a LIVE draw in the database
+- The database held a real draw. The migration is **additive and idempotent**: new tables (`draw_fields`,
+  `draw_picks`, `field_own`), legacy columns relaxed to nullable and kept, and a data step that converts existing
+  `kind`-based options/results into "Cuisine"/"City" wheels. Re-running it converts anything the old app created later.
+- **Rule:** before changing a schema, count the rows that exist, migrate them, and check the counts afterwards
+  (1 draw, 2 wheels, 4 results x 2 = 8 picks). Never drop legacy columns in the same release.
+- A result is now one row per friend + one pick per wheel, so the assignment waits for **picks** (not results) before
+  the others continue (the results rows are written first).
+- Failed late assignments must roll back the half-written result (`draw_results` row without picks).
+
+### 28. Friend "own" values need stable keys while the form is being filled
+Friends don't exist in the database yet when the moderator tags "own" values, so own values are keyed by a client row
+key (`k0`, `k1`, …) and mapped to real ids on creation (`keyToFriendId`), or by friend id when editing.
+Index-based keys would break as soon as a row is removed.
+
+### 29. Tests that check for a server action's message must wait for it
+`isVisible()` right after a click races the server action. Use `waitFor()` on the message first.
+The 🔇 toggle also renders 🔊 on the server and flips after hydration (it reads localStorage), so wait for the muted label.
+
 ## Known minor issues (not fixed)
 - Re-login reveal replay has no sound unless the browser already allows audio for the page (see #24).
