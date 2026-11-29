@@ -34,7 +34,7 @@ try {
   const cu = m.getByPlaceholder("e.g. Indian"); const n = await cu.count();
   for (let i = 1; i < n; i++) await cu.nth(i).fill("");
   await cityInputs.nth(0).fill("Cologne"); await cityInputs.nth(1).fill("Brussels");
-  ok(await m.getByText(/need 4 different \(cuisine, city\) pairs, but your options only make 2/).isVisible() && await submit.isDisabled(), "too few distinct pairs -> exact warning + create disabled");
+  ok(await m.getByText(/need 4 different cuisines \(each is used once\), but only 1 is listed/).isVisible() && await submit.isDisabled(), "too few cuisines -> exact warning + create disabled");
   await m.getByRole("button", { name: /Add my friends’ cuisines/ }).click();
   for (let i = 0; i < 4; i++) await cityInputs.nth(i).fill("");
   for (const [i, c] of ["Cologne", "Brussels", "Amsterdam", "Amsterdam"].entries()) await cityInputs.nth(i).fill(c);
@@ -107,7 +107,9 @@ try {
     if (i === 3) { ok(await p2.getByRole("heading", { name: "Everyone’s results", exact: true }).isVisible(), "after the 4th spin, everyone's results unlock"); await p2.screenshot({ path: SHOTS + "6-everyone.png", fullPage: true }); }
     await ctx.close(); await ctx2.close();
   }
-  ok(new Set(seen.map((s) => s.join("|"))).size === 4, "all 4 results distinct: " + seen.map((s) => s.join("×")).join(" | "));
+  ok(new Set(seen.map((s) => s[0])).size === 4, "4 different cuisines: " + seen.map((s) => s.join("×")).join(" | "));
+  const cc = {}; seen.forEach((s) => (cc[s[1]] = (cc[s[1]] ?? 0) + 1));
+  ok(cc.Cologne <= 1 && cc.Brussels <= 1 && (cc.Amsterdam ?? 0) <= 2, "cities used once each (Amsterdam at most twice): " + JSON.stringify(cc));
 } finally {
   if (token) { // cleanup
     const h = { apikey: process.env.SUPABASE_SERVICE_ROLE_KEY, Authorization: "Bearer " + process.env.SUPABASE_SERVICE_ROLE_KEY };

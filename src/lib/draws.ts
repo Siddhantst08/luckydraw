@@ -67,20 +67,16 @@ export async function ensureAssigned(drawId: string): Promise<void> {
   try {
     const { data: options } = await db.from("draw_options").select("*").eq("draw_id", drawId);
     const opts = (options as DrawOption[]) ?? [];
-    const pick = (kind: string, label: string) => {
-      const m = opts.filter((o) => o.kind === kind && o.label.trim().toLowerCase() === label.trim().toLowerCase());
-      return m[Math.floor(Math.random() * m.length)]?.id ?? null;
-    };
     const result = assign({
       friends: fr.map((f) => ({ id: f.id, own: f.own_cuisine })),
-      cuisines: opts.filter((o) => o.kind === "cuisine").map((o) => o.label),
-      cities: opts.filter((o) => o.kind === "city").map((o) => o.label),
+      cuisines: opts.filter((o) => o.kind === "cuisine").map((o) => ({ id: o.id, label: o.label })),
+      cities: opts.filter((o) => o.kind === "city").map((o) => ({ id: o.id, label: o.label })),
       excludeOwn: d.exclude_own,
     });
-    if (!result) throw new Error("This draw can't give everyone a unique pair. Ask the moderator to add more options.");
+    if (!result) throw new Error("This draw can't give every friend their own cuisine and city. Ask the moderator to add more options.");
     const { error } = await db.from("draw_results").insert(result.map((r) => ({
-      draw_id: drawId, friend_id: r.friendId, cuisine: r.cuisine, city: r.city,
-      cuisine_option_id: pick("cuisine", r.cuisine), city_option_id: pick("city", r.city),
+      draw_id: drawId, friend_id: r.friendId, cuisine: r.cuisine.label, city: r.city.label,
+      cuisine_option_id: r.cuisine.id, city_option_id: r.city.id,
     })));
     if (error) throw new Error(error.message);
   } catch (e) {

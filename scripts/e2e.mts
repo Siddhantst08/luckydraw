@@ -22,7 +22,8 @@ try {
   await Promise.all([ensureAssigned(d.id), ensureAssigned(d.id), ensureAssigned(d.id)]);
   const { data: rs } = await db.from("draw_results").select("*, friends(name, own_cuisine)").eq("draw_id", d.id);
   ok(rs!.length === 4, "4 results created once, despite 3 concurrent first spins");
-  ok(new Set(rs!.map((r) => r.cuisine + "|" + r.city)).size === 4, "all (cuisine, city) pairs distinct");
+  ok(new Set(rs!.map((r) => r.cuisine)).size === 4, "every friend got a different cuisine");
+  ok(new Set(rs!.map((r) => r.city_option_id)).size === 4, "every city slot used at most once (Amsterdam x2 can go to 2 friends)");
   ok(rs!.every((r) => r.cuisine !== r.friends.own_cuisine), "nobody got their own cuisine");
   ok(rs!.every((r) => r.spun_at === null), "nothing revealed before spin");
   console.table(rs!.map((r) => ({ friend: r.friends.name, cuisine: r.cuisine, city: r.city })));

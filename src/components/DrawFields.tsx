@@ -35,9 +35,9 @@ export function DrawFields({ value, onChange, friends, disabled, showName = true
         <input value={value.name} disabled={disabled} onChange={(e) => onChange({ ...value, name: e.target.value })}
           placeholder="e.g. Summer trip" className={`${input} w-full font-normal`} /></label>}
       <div className="grid gap-6 sm:grid-cols-2">
-        <ListEditor title="🍽️ Cuisine wheel" items={value.cuisines} disabled={disabled} placeholder="e.g. Indian"
+        <ListEditor title="🍽️ Cuisine wheel" hint="Each cuisine goes to one friend only." items={value.cuisines} disabled={disabled} placeholder="e.g. Indian"
           onChange={(cuisines) => onChange({ ...value, cuisines })} />
-        <ListEditor title="🏙️ City wheel" hint="Repeat a city to give it better odds." items={value.cities}
+        <ListEditor title="🏙️ City wheel" hint="Each city goes to one friend. List a city twice if two friends may get it." items={value.cities}
           disabled={disabled} placeholder="e.g. Cologne" onChange={(cities) => onChange({ ...value, cities })} />
       </div>
       <label className="flex items-start gap-2 text-sm">
@@ -46,9 +46,8 @@ export function DrawFields({ value, onChange, friends, disabled, showName = true
         <span><b>Nobody can draw their own cuisine</b><br /><span className="text-neutral-500">e.g. a Chinese friend never gets Chinese.</span></span>
       </label>
       <div className={`rounded-lg px-3 py-2 text-sm ${a.ok ? "bg-emerald-50 text-emerald-800" : "bg-amber-50 text-amber-900"}`}>
-        {a.ok ? `✓ ${a.friends} friends, ${a.pairs} possible pairs — everyone can get a unique result.`
+        {a.ok ? `✓ ${a.friends} friends, ${a.cuisines} cuisines, ${a.cities} cities — everyone gets their own cuisine and city.`
               : a.messages.map((m, i) => <p key={i}>⚠️ {m}</p>)}
-        {a.ok && a.messages.map((m, i) => <p key={i} className="text-xs opacity-80">{m}</p>)}
       </div>
     </div>
   );

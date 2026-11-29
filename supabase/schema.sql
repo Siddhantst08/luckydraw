@@ -41,7 +41,7 @@ create table if not exists draws (
 );
 create index if not exists draws_group_idx on draws(group_id, created_at desc);
 
--- Wheel options. Duplicates allowed (e.g. Amsterdam twice = double odds, still one distinct pair).
+-- Wheel options = slots. Each slot goes to one friend; listing a label twice lets two friends get it.
 create table if not exists draw_options (
   id uuid primary key default gen_random_uuid(),
   draw_id uuid not null references draws(id) on delete cascade,

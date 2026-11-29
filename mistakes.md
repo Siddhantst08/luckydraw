@@ -42,17 +42,31 @@ Start `npm run dev -- -p 3111` first for the last two.
 
 ## B. Design mistakes avoided or corrected
 
-### 4. Picking each friend's result randomly, one spin at a time, can dead-end
-With the own-cuisine rule, a late spinner can have no free pair even though a valid assignment existed.
+### 4. I built the wrong uniqueness rule (pairs instead of one-to-one) and had to redo it
+- **What happened:** the request said a taken choice like (Arabic, Brussels) can't go to anyone else. I read it as
+  "the *pair* must be unique" (cuisine × city), and built, tested and shipped that. The real intent: **each cuisine
+  and each city is used at most once**, so nobody shares either one. The two readings give very different counts
+  (4 cuisines × 3 cities = 12 pairs vs. only 4 usable cuisines), and I only discovered the gap when asked
+  "4 cuisines and 4 cities, possible pairs are 4 only?".
+- **Current rule (v3):** every option row is a *slot* given to at most one friend. Listing a city twice (Amsterdam ×2)
+  gives two slots, so two friends may get Amsterdam. Cuisines never repeat unless listed twice. Enforced by unique
+  indexes on `draw_results(draw_id, cuisine_option_id)` and `(draw_id, city_option_id)`.
+- **Rule:** when a requirement can be read two ways, restate it with a concrete example ("if Zicheng gets
+  (Arabic, Cologne), can Ahmed get Arabic with Brussels?") and get a yes/no **before** building the data model.
+  Don't invent a rule from one example.
+- **Guard:** `npm run test:assign` checks the exact Zicheng example (no shared cuisine or city), 12-friend tight cases
+  and the warnings.
+
+### 4b. Greedy per-friend random picking can dead-end with the own-cuisine rule
+A late spinner can have no allowed cuisine left even though a valid assignment existed.
 - **Fix:** generate every friend's result at once on the first spin, using bipartite matching with a feasibility
   check on every pick (`src/lib/assign.ts`). The first spinner claims it atomically via `draws.assigned_at`.
-- **Rule:** uniqueness constraints with exclusions need a matching check, not greedy picking.
-- **Guard:** `npm run test:assign` (2,000 random draws, a tight 12-pair case, and 80 friends).
+- **Rule:** uniqueness + exclusions need a matching check, not greedy picking.
 
-### 5. Fewer distinct pairs than friends is easy to miss
-Repeating a city (Amsterdam twice) raises the odds but adds **no** new pair. Warnings and the create button must
-count *distinct* pairs, not slots. A "1 city × 4 cuisines" setup for 4 friends is actually valid, so don't assume
-"few cities" means invalid.
+### 5. Warnings must count what the rule actually consumes
+Under the one-to-one rule N friends need ≥ N cuisine slots **and** ≥ N city slots (and enough non-own cuisines).
+Don't show "possible pairs" any more; that number is meaningless for this rule. (Earlier versions wrongly
+computed distinct pairs.)
 
 ### 6. Options and friends must lock after the first spin
 Editing options or adding friends after results exist would break uniqueness and matching.
@@ -118,7 +132,7 @@ caught in review before it ran).
 | `getByRole("alert")` was empty | Matched Next's route announcer | Scope to `form [role=alert]` |
 | "No wheels" check failed | `locator("svg")` also matched Next's dev-tools icon | Scope to `svg[viewBox="0 0 300 300"]` |
 | "Hidden results" check failed | `getByText("Everyone’s results")` also matched the "…unlock once all 4…" caption | Match the heading with `exact: true` |
-| "Too few options" test expected a warning but none appeared | 4 cuisines × 1 city is valid for 4 friends | Build negative cases from the actual math (pairs < friends) |
+| "Too few options" test expected a warning but none appeared | under the old pair rule 4 cuisines × 1 city was valid for 4 friends | Build negative cases from the actual rule (slots < friends) |
 | Retry after a wrong code timed out | Filling the field before the previous action finished; also bug #3 | Wait for the error element before the next step |
 
 ---
