@@ -16,6 +16,7 @@ export function Wheel({
   const done = useRef(onDone);
   useEffect(() => { done.current = onDone; });
   const lastTarget = useRef<string | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     if (!targetId || targetId === lastTarget.current) return;
@@ -23,9 +24,10 @@ export function Wheel({
     const i = Math.max(options.findIndex((o) => o.id === targetId), 0);
     const landing = 360 - (i + 0.5) * seg; // angle that puts segment i at the pointer
     setRot((r) => r + 360 * 6 + ((landing - (r % 360)) + 360) % 360);
-    const t = setTimeout(() => done.current?.(), durationMs + 100);
-    return () => clearTimeout(t);
+    // Not cleared on re-render (the parent may re-render with new `options` mid-spin); only on unmount.
+    timer.current = setTimeout(() => done.current?.(), durationMs + 100);
   }, [targetId, options, seg, durationMs]);
+  useEffect(() => () => { if (timer.current) clearTimeout(timer.current); }, []);
 
   const R = 140;
   const pt = (deg: number, r = R) => {

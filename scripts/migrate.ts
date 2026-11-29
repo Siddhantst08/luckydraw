@@ -21,6 +21,7 @@ async function main() {
   const client = new Client({ connectionString: url, ssl: { rejectUnauthorized: false } });
   await client.connect();
   await client.query(readFileSync("supabase/schema.sql", "utf8"));
+  await client.query("notify pgrst, 'reload schema'"); // refresh the Supabase API cache
   await client.end();
   console.log("Schema applied.");
 }
