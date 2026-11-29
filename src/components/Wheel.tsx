@@ -29,6 +29,10 @@ export function Wheel({
   }, [targetId, options, seg, durationMs]);
   useEffect(() => () => { if (timer.current) clearTimeout(timer.current); }, []);
 
+  // Cycle the palette, but never let the last segment match the first (they touch at the top).
+  const colorFor = (i: number) =>
+    i === n - 1 && n > 1 && i % colors.length === 0 ? colors[1 % colors.length] : colors[i % colors.length];
+
   const R = 140;
   const pt = (deg: number, r = R) => {
     const a = ((deg - 90) * Math.PI) / 180;
@@ -50,7 +54,7 @@ export function Wheel({
               : `M150 150 L${x1} ${y1} A${R} ${R} 0 ${seg > 180 ? 1 : 0} 1 ${x2} ${y2} Z`;
             return (
               <g key={o.id}>
-                <path d={d} fill={colors[i % colors.length]} stroke="#fff" strokeWidth="2" />
+                <path d={d} fill={colorFor(i)} stroke="#fff" strokeWidth="2" />
                 <text x={tx} y={ty} fill="#fff" fontSize={n > 6 ? 11 : 14} fontWeight="700"
                   textAnchor="middle" dominantBaseline="middle"
                   transform={`rotate(${mid} ${tx} ${ty})`}

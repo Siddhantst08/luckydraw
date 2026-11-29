@@ -37,8 +37,7 @@ export default async function PlayPage() {
         </div>
         <div className="relative mx-auto flex max-w-4xl items-center justify-between gap-4 px-6 py-12">
           <div>
-            <p className="text-lg opacity-90">{t.greeting},</p>
-            <h1 className="text-4xl font-extrabold sm:text-5xl">{me.name} {t.flag}</h1>
+            <h1 className="text-4xl font-extrabold sm:text-5xl">{t.greeting}, {me.name}! {t.flag}</h1>
             <p className="mt-2 opacity-90">Representing {t.country}</p>
           </div>
           <form action={logout}><button className="rounded-full bg-white/20 px-4 py-1.5 text-sm backdrop-blur hover:bg-white/30">Log out</button></form>
@@ -51,7 +50,9 @@ export default async function PlayPage() {
         {draws.map((d, idx) => {
           const mine = results.find((r) => r.draw_id === d.id && r.friend_id === me.id);
           const all = results.filter((r) => r.draw_id === d.id);
-          const everyoneSpun = all.length === friends.length && all.every((r) => r.spun_at);
+          const spunIds = new Set(all.filter((r) => r.spun_at).map((r) => r.friend_id));
+          const remaining = friends.filter((f) => !spunIds.has(f.id));
+          const everyoneSpun = remaining.length === 0;
           const opts = options.filter((o) => o.draw_id === d.id);
           return (
             <section key={d.id} className="space-y-6">
@@ -60,26 +61,29 @@ export default async function PlayPage() {
               </h2>
               <SpinPanel drawId={d.id} motif={t.motif} colors={colors}
                 cuisines={opts.filter((o) => o.kind === "cuisine")} cities={opts.filter((o) => o.kind === "city")}
-                existing={mine?.spun_at ? { cuisine: mine.cuisine, city: mine.city } : null} />
-              {mine?.spun_at && !everyoneSpun && (
-                <p className="text-center text-sm opacity-60">Everyone’s results unlock once all {friends.length} friends have spun ({all.filter((r) => r.spun_at).length}/{friends.length} so far).</p>
-              )}
-              {everyoneSpun && (
-                <div className="mx-auto max-w-md rounded-2xl bg-white p-4 shadow">
-                  <h3 className="mb-2 text-center text-sm font-bold uppercase tracking-wide opacity-60">Everyone’s results</h3>
-                  <ul className="divide-y text-sm">
-                    {friends.map((f) => {
-                      const r = all.find((x) => x.friend_id === f.id)!;
-                      return <li key={f.id} className="flex gap-2 py-2"><span>{flagEmoji(f.nationality)}</span><b className="w-28">{f.name}</b><span>{r.cuisine} × {r.city}</span></li>;
-                    })}
-                  </ul>
-                </div>
-              )}
+                existing={mine?.spun_at ? { cuisine: mine.cuisine, city: mine.city } : null}>
+                {everyoneSpun ? (
+                  <div className="mx-auto max-w-md rounded-2xl bg-white p-4 shadow">
+                    <h3 className="mb-2 text-center text-sm font-bold uppercase tracking-wide opacity-60">Everyone’s results</h3>
+                    <ul className="divide-y text-sm">
+                      {friends.map((f) => {
+                        const r = all.find((x) => x.friend_id === f.id)!;
+                        return <li key={f.id} className="flex gap-2 py-2"><span>{flagEmoji(f.nationality)}</span><b className="w-28">{f.name}</b><span>{r.cuisine} × {r.city}</span></li>;
+                      })}
+                    </ul>
+                  </div>
+                ) : (
+                  <p className="text-center text-sm opacity-70" data-testid="remaining">
+                    <b>{remaining.length} out of {friends.length}</b> friends still {remaining.length === 1 ? "has" : "have"} to spin
+                    {remaining.length > 0 && <>: {remaining.map((f) => f.name).join(", ")}</>}
+                  </p>
+                )}
+              </SpinPanel>
             </section>
           );
         })}
 
-        {humor && (
+        {(humor.joke || humor.memes.length > 0 || humor.gifs.length > 0) && (
           <section className="space-y-4">
             <h2 className="text-center text-xl font-bold">😂 Because you’re from {t.country}</h2>
             {humor.joke && <p className="mx-auto max-w-xl rounded-2xl bg-white p-4 text-center italic shadow">“{humor.joke}”</p>}
@@ -89,7 +93,7 @@ export default async function PlayPage() {
                 <img key={u} src={u} alt="" loading="lazy" referrerPolicy="no-referrer" className="aspect-square w-full rounded-2xl bg-white object-cover shadow" />
               ))}
             </div>
-            <p className="text-center text-xs opacity-40">Powered by humorapi.com</p>
+            {(humor.memes.length > 0 || humor.gifs.length > 0) && <p className="text-center text-xs opacity-40">Powered by humorapi.com</p>}
           </section>
         )}
       </div>

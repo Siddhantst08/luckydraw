@@ -1,4 +1,4 @@
-export type Group = { id: string; name: string; manage_token: string; created_at: string };
+export type Group = { id: string; name: string; moderator_code: string; created_at: string };
 export type Friend = {
   id: string; group_id: string; name: string; nationality: string;
   own_cuisine: string | null; login_code: string; created_at: string;

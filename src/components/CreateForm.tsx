@@ -28,7 +28,7 @@ export function CreateForm() {
   async function submit() {
     setBusy(true); setError(undefined);
     const r = await createLuckyDraw({ name, friends: named, draw });
-    if (r.token) router.push(`/manage/${r.token}`);
+    if (r.ok) router.push("/manage");
     else { setError(r.error); setBusy(false); }
   }
 

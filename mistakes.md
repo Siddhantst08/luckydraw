@@ -68,9 +68,15 @@ Under the one-to-one rule N friends need ≥ N cuisine slots **and** ≥ N city 
 Don't show "possible pairs" any more; that number is meaningless for this rule. (Earlier versions wrongly
 computed distinct pairs.)
 
-### 6. Options and friends must lock after the first spin
-Editing options or adding friends after results exist would break uniqueness and matching.
-Enforced in `actions/manage.ts` (`assigned_at` / `groupLocked`).
+### 6. Locking rules (updated: late friends are now allowed)
+- Existing options **lock after the first spin**, because editing them would invalidate what's already drawn.
+- **Adding** a new option and **adding a friend** are allowed any time: they don't change anything already drawn.
+  A late friend sees every option on the wheel but is assigned only an unused slot (`assignLate` in `draws.ts`).
+- The dashboard warns when late friends outnumber the unused cuisine/city slots, and the friend gets a clear
+  "no options left, ask the moderator" message instead of an error.
+- Earlier I locked friends completely; the requirement was "late friend gets the remaining". Lesson: lock only what
+  the invariant needs, not everything that is convenient to lock.
+- **Guard:** `scripts/e2e.mts` and `npm run test:browser` (late friend, nothing left, moderator adds options).
 
 ### 7. Never delete or overwrite data silently in migrations
 `schema.sql` drops the old v1 tables only when it detects the v1 shape (no `groups.group_id`). Keep migrations
@@ -137,8 +143,40 @@ caught in review before it ran).
 
 ---
 
+## E. Round 3 (moderator code, late friends, UI fixes)
+
+### 18. Light text on a white card: the login title was invisible
+`body` inherits `--foreground`, which is near-white under `prefers-color-scheme: dark`; the white login card had no
+explicit text colour, so the "Lucky Draw" title vanished on dark-mode machines.
+**Rule:** any surface with a fixed light background (cards, forms) must set its own text colour
+(`text-neutral-900`). Never rely on the inherited body colour. **Guard:** browser test checks the title's computed colour.
+
+### 19. Progress hint showed while the wheels were still spinning
+The server re-rendered after the spin action, so the "x out of N still to spin" / "everyone's results" block appeared
+early (and could have shown the user's own result in the table before the reveal). `SpinPanel` now takes it as
+`children` and hides it while the wheels spin. **Rule:** anything derived from the just-created result is a spoiler
+until the reveal animation ends. **Guard:** browser test asserts it is absent mid-spin.
+
+### 20. A wheel showed the same label twice when a label had two slots
+Duplicate entries are two *slots* (assignment) but must be one *segment* (display). `SpinPanel` dedupes by label and
+maps the result back to the segment by label, not by option id. **Guard:** e2e + browser tests count wheel segments.
+
+### 21. Moderator access redone: secret link -> moderator code
+The first moderator design was a long private URL. The requirement was a short code entered via a **Dashboard**
+button. Don't ship credentials as URLs when the user describes "a code": codes are typeable and shareable.
+The code is stored in `groups.moderator_code`; a signed cookie (`ld_mod`) keeps the moderator signed in.
+
+### 22. Test tooling traps
+- Only **one `next dev` per project** can run (lock file). To test two env configs, run them one after the other.
+- Chromium returns computed colours as `lab(L a b)`, not only `rgb()`. Parse both.
+- Empty env var override: `HUMOR_API_KEY= npm run dev` disables the key for a test run without editing `.env`.
+
+---
+
+### 23. Wheel colours collided at the seam (fixed)
+The palette has 4 colours; with 5, 9, … options the last segment reused the first colour and the two touched at the
+top. `Wheel.tsx` now swaps the last segment's colour in that case. **Rule:** cyclic palettes on a circle need a
+wrap-around check, not only `i % n`.
+
 ## Known minor issues (not fixed)
-- While the wheels are still spinning, the "Everyone’s results unlock once all N friends have spun (x/N so far)"
-  line is already visible, because the page re-rendered after the server action. It does not reveal the result,
-  but it appears slightly early.
-- Wheel segment colours repeat every 4 options, so with 5, 9, … options the last and first segments share a colour.
+- None at the moment.

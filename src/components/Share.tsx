@@ -38,11 +38,11 @@ export function CopyAll({ group, friends }: { group: string; friends: { name: st
   );
 }
 
-export function CopyLink({ path, label }: { path: string; label: string }) {
+export function CopyText({ text, label }: { text: string; label: string }) {
   const [ok, setOk] = useState(false);
   return (
     <button type="button" className="rounded-lg border px-3 py-1.5 text-sm font-semibold hover:bg-neutral-100"
-      onClick={async () => { await copy(window.location.origin + path); setOk(true); setTimeout(() => setOk(false), 1500); }}>
+      onClick={async () => { await copy(text); setOk(true); setTimeout(() => setOk(false), 1500); }}>
       {ok ? "Copied ✓" : label}
     </button>
   );

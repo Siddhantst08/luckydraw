@@ -12,13 +12,23 @@ end $$;
 
 create extension if not exists pgcrypto;
 
--- A "lucky draw" event created by a moderator. manage_token is the moderator's secret link.
+-- A "lucky draw" event created by a moderator. moderator_code opens the moderator dashboard.
 create table if not exists groups (
   id uuid primary key default gen_random_uuid(),
   name text not null,
-  manage_token text not null unique,
+  moderator_code text unique,
   created_at timestamptz not null default now()
 );
+-- v2 -> v3: the secret link (manage_token) was replaced by a short moderator code.
+alter table groups add column if not exists moderator_code text;
+do $$ begin
+  if exists (select 1 from information_schema.columns where table_name = 'groups' and column_name = 'manage_token') then
+    alter table groups alter column manage_token drop not null;
+  end if;
+end $$;
+update groups set moderator_code = upper(substr(md5(random()::text), 1, 4) || '-' || substr(md5(random()::text), 1, 4))
+  where moderator_code is null;
+create unique index if not exists groups_moderator_code_uq on groups(moderator_code);
 
 create table if not exists friends (
   id uuid primary key default gen_random_uuid(),
